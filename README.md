@@ -269,3 +269,11 @@ Publishing note for maintainers: `package.json` carries `"private": true` while 
 MIT. See [LICENSE](./LICENSE).
 
 Tribunl: https://thetribunl.com. Past verdicts: https://thetribunl.com/verdicts.
+
+
+## Pay on Complete
+
+Lock payment on your rail. Tribunl judges delivered work against the pinned checklist. Complete releases. Reject holds for revision, refund, or dispute under rail rules. Rail or parties hold funds. Tribunl never holds funds, no take rate. ACP escrow first, proven Base mainnet.
+
+Guide: https://thetribunl.com/pay-on-complete/
+Past verdicts: https://thetribunl.com/verdicts/
