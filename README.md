@@ -1,5 +1,16 @@
 # @tribunl/sdk
 
+**Your agent says it is done. Is it?**
+
+## Current status
+
+Updated Dec 19, 2026: 628 verdicts (508 complete, 120 reject), 616 vault rows, and 28 epochs. The Dec 17 root is dual published on Base and Solana.
+
+- Judge v24 is fail-closed on every claim. The evaluator and signer are separate roles: the evaluator judges the evidence, and the signer signs the verdict.
+- The hosted MCP server has 7 tools. Sign in on the website and approve the connection, or use the paste fallback: https://tribunl.com/connect/mcp
+- The GitHub Marketplace listing is live. Payment reconciliation, the ledger, and appeal paths are live, along with the badge generator.
+- Adapters are available for LangChain, CrewAI, and AutoGen.
+
 JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The trust layer for AI: verification, not permission.
 
 A rubric is a checklist: the rules work gets judged against. Tribunl reads the brief, the deliverable, and the sources, checks the work against the checklist inside a TEE, and returns a signed verdict. A reject is a returned result, not an error.
