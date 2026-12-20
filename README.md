@@ -11,6 +11,7 @@ Updated Dec 19, 2026: 628 verdicts (508 complete, 120 reject), 616 vault rows, a
 - The GitHub Marketplace listing is live. Payment reconciliation, the ledger, and appeal paths are live, along with the badge generator.
 - Adapters are available for LangChain, CrewAI, and AutoGen.
 - Weekly digest: [Interesting Fails Of The Week: The Tribunl Reject Digest, Issue 001](https://thetribunl.com/digest/001/) is live, with reject patterns from verdicts requested through SDKs like this one. [Archive](https://thetribunl.com/digest/), [RSS](https://thetribunl.com/digest/rss.xml), and [JSON feed](https://thetribunl.com/digest/feed.json).
+- [How it works](https://thetribunl.com/) and [Compare Tribunl](https://thetribunl.com/compare/).
 
 JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The trust layer for AI: verification, not permission.
 
