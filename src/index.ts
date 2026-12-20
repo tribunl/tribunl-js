@@ -60,6 +60,44 @@ export {
 } from "./errors.js";
 export { keccak256, keccak256Hex } from "./keccak.js";
 export {
+  payOnCompleteX402,
+  verdictTokenClaims,
+  mintVerdictToken,
+  verifyVerdictToken,
+  verdictTokenGate,
+  hs256Signer,
+  es256Signer,
+  InMemoryNonceStore,
+  VERDICT_TOKEN_HEADER,
+  VERDICT_TOKEN_TTL_SECONDS,
+} from "./x402.js";
+export type {
+  VerdictTokenAlg,
+  VerdictTokenClaims,
+  VerdictTokenClaimsInput,
+  VerdictTokenBinding,
+  VerdictTokenKey,
+  VerdictTokenCheck,
+  VerdictTokenDenyReason,
+  VerdictTokenSigner,
+  VerifyVerdictTokenOptions,
+  NonceStore,
+  X402Accept,
+  X402Fetch,
+  PayOnCompleteX402Input,
+  X402ReleaseResult,
+} from "./x402.js";
+export { APPEAL_WINDOW_MS, HOUSE_CHECKLISTS } from "./pay-on-complete.js";
+export type {
+  PayOnCompleteFinality,
+  PayOnCompleteInput,
+  PayOnCompleteResult,
+  PayOnCompleteState,
+  ReleaseCallback,
+  ReleaseContext,
+  ReleaseSignal,
+} from "./pay-on-complete.js";
+export {
   leafHash,
   leafForBundle,
   verifyLeaf,

@@ -9,6 +9,15 @@ import {
   TribunlError,
 } from "./errors.js";
 import { defaultFetch, envApiKey, httpRequest, isRecord, randomUuid, sleep } from "./http.js";
+import { keccak256Hex } from "./keccak.js";
+import {
+  APPEAL_WINDOW_MS,
+  HOUSE_CHECKLISTS,
+  type PayOnCompleteInput,
+  type PayOnCompleteResult,
+  type PayOnCompleteState,
+  type ReleaseSignal,
+} from "./pay-on-complete.js";
 import type {
   CheckPackName,
   EvaluateInput,
@@ -286,6 +295,11 @@ export class TribunlClient {
   private readonly pollIntervalMs: number;
   private readonly pollTimeoutMs: number;
   private readonly registryOptions: RegistryOptions;
+  /** Pay on Complete dedupe: idempotency key to in-flight entry. */
+  private readonly payOnCompleteCache = new Map<
+    string,
+    { promise: Promise<PayOnCompleteResult> }
+  >();
 
   constructor(options: TribunlClientOptions = {}) {
     this.apiKey = options.apiKey ?? envApiKey();
@@ -646,6 +660,257 @@ export class TribunlClient {
   ): Promise<Verdict | PaymentRequired> {
     const taskId = await this.submit(input);
     return this.poll(taskId, options);
+  }
+
+  // --- pay on complete ----------------------------------------------------
+
+  /**
+   * Pay on Complete: judge the delivered work, run your release
+   * callback exactly once on a final complete verdict, never on
+   * reject. The rail or the parties hold the funds. Tribunl never
+   * holds funds, never signs payments, and takes no cut of the job
+   * value.
+   *
+   * Finality defaults to "appeal-window": a complete verdict inside
+   * the 48 hour appeal window returns state "pending-finality" and
+   * release does not run yet. Call result.finalize() after the
+   * appeal deadline, or with a real appeal waiver, or call
+   * payOnComplete again with the same idempotency key after the
+   * deadline. Finality "immediate" is explicit opt-in chosen at
+   * agreement time: it releases on complete, and a later appeal
+   * can change the record and reputation, not money released.
+   *
+   * Fail closed: reject, judge error, timeout, unsigned verdict,
+   * unknown verdict value, and payment required for the verdict
+   * fee all return state "held" with a named reason, release never
+   * runs. Validation errors throw InputRequiredError before
+   * judging. If the release callback throws, state is
+   * "release-failed", the wrapper does not retry, and a duplicate
+   * call does not re-run release: retry on your rail with the same
+   * idempotency key. Duplicate and concurrent calls with the same
+   * idempotency key on one client judge once and release at most
+   * once. The API key comes from client config or TRIBUNL_API_KEY
+   * only and never appears in the result or receipt.
+   */
+  async payOnComplete(input: PayOnCompleteInput): Promise<PayOnCompleteResult> {
+    const checklist = (input.checklist ?? "core-research").trim();
+    const houseJobType = HOUSE_CHECKLISTS[checklist];
+    const isAuthorChecklist = RUBRIC_ID_RE.test(checklist);
+    const problems: string[] = [];
+    if (!houseJobType && !isAuthorChecklist) {
+      problems.push(
+        `checklist must be a house name (${Object.keys(HOUSE_CHECKLISTS).join(", ")}) ` +
+          `or an author checklist id like "author/slug@1.0.0", got ${JSON.stringify(input.checklist)}`,
+      );
+    }
+    if (typeof input.release !== "function") {
+      problems.push("release is required: pass your pay function as release");
+    }
+    if (
+      input.finality !== undefined &&
+      input.finality !== "appeal-window" &&
+      input.finality !== "immediate"
+    ) {
+      problems.push(
+        `finality must be "appeal-window" or "immediate", got ${JSON.stringify(input.finality)}`,
+      );
+    }
+    const evaluateInput: EvaluateInput = {
+      brief: input.brief,
+      deliverable: input.deliverable,
+      ...(input.sources !== undefined ? { sources: input.sources } : {}),
+      jobType: houseJobType ?? "research",
+      jobValueUsd: input.jobValueUsd,
+      ...(isAuthorChecklist ? { rubric: checklist } : {}),
+    };
+    problems.push(...validateJob(evaluateInput));
+    if (problems.length) throw new InputRequiredError(problems.join("; "));
+
+    const deliverableHash = keccak256Hex(input.deliverable);
+    const idempotencyKey =
+      input.idempotencyKey?.trim() ||
+      input.agreementId?.trim() ||
+      keccak256Hex(
+        [checklist, input.brief, input.deliverable, String(input.jobValueUsd)].join("\n"),
+      );
+    const existing = this.payOnCompleteCache.get(idempotencyKey);
+    if (existing) {
+      const prior = await existing.promise;
+      if (prior.state === "pending-finality") {
+        return prior.finalize(
+          input.appealWaived ? { appealWaived: true } : undefined,
+        );
+      }
+      return prior;
+    }
+    const entry = {
+      promise: this.runPayOnComplete(input, checklist, evaluateInput, {
+        idempotencyKey,
+        deliverableHash,
+      }),
+    };
+    this.payOnCompleteCache.set(idempotencyKey, entry);
+    return entry.promise;
+  }
+
+  private async runPayOnComplete(
+    input: PayOnCompleteInput,
+    checklist: string,
+    evaluateInput: EvaluateInput,
+    keys: { idempotencyKey: string; deliverableHash: string },
+  ): Promise<PayOnCompleteResult> {
+    const now = input.now ?? (() => Date.now());
+    const finality = input.finality ?? "appeal-window";
+    const agreementId = input.agreementId?.trim() || keys.idempotencyKey;
+    const scrub = (text: string): string =>
+      this.apiKey ? text.split(this.apiKey).join("[redacted]") : text;
+    const receipt: ReleaseSignal = {
+      agreementId,
+      idempotencyKey: keys.idempotencyKey,
+      rail: input.rail ?? null,
+      railJobId: input.railJobId ?? null,
+      buyer: input.buyer ?? null,
+      seller: input.seller ?? null,
+      verdictId: null,
+      taskId: null,
+      jobId: null,
+      verdict: null,
+      state: "held",
+      reason: null,
+      checklistId: checklist,
+      checklistHash: null,
+      deliverableHash: keys.deliverableHash,
+      evidenceRef: null,
+      leaf: null,
+      receiptUrl: null,
+      signer: null,
+      judgedAt: null,
+      appealDeadline: null,
+      finality,
+      releaseState: "held",
+      jobValueUsd: input.jobValueUsd,
+      failedChecks: [],
+    };
+    let verdict: Verdict | null = null;
+    let paymentRequired: PaymentRequired | null = null;
+    let releaseResult: unknown = null;
+    let error: string | null = null;
+    let releaseAttempted = false;
+
+    const build = (state: PayOnCompleteState): PayOnCompleteResult => {
+      receipt.state = state;
+      receipt.releaseState = state;
+      const result: PayOnCompleteResult = {
+        kind: "pay-on-complete",
+        state,
+        released: state === "released",
+        verdict,
+        paymentRequired,
+        receipt,
+        releaseResult,
+        error,
+        finalize: async (options) => {
+          if (result.state !== "pending-finality") return result;
+          const deadlineMs = receipt.appealDeadline
+            ? Date.parse(receipt.appealDeadline)
+            : Number.NaN;
+          const waived = options?.appealWaived === true || input.appealWaived === true;
+          if (!waived && !(Number.isFinite(deadlineMs) && now() >= deadlineMs)) {
+            return result;
+          }
+          return runRelease();
+        },
+      };
+      return result;
+    };
+
+    const runRelease = async (): Promise<PayOnCompleteResult> => {
+      if (releaseAttempted) return build(receipt.state);
+      releaseAttempted = true;
+      try {
+        releaseResult = await input.release({
+          idempotencyKey: keys.idempotencyKey,
+          agreementId,
+          receipt,
+        });
+        error = null;
+        receipt.reason = null;
+        return build("released");
+      } catch (err) {
+        error = scrub(err instanceof Error ? err.message : String(err));
+        receipt.reason = "release-failed";
+        return build("release-failed");
+      }
+    };
+
+    let outcome: Verdict | PaymentRequired;
+    try {
+      outcome = await this.evaluate(evaluateInput, input.poll ?? {});
+    } catch (err) {
+      error = scrub(err instanceof Error ? err.message : String(err));
+      receipt.reason = err instanceof PollTimeoutError ? "timeout" : "error";
+      return build("held");
+    }
+    if (outcome instanceof PaymentRequired) {
+      paymentRequired = outcome;
+      receipt.taskId = outcome.taskId;
+      receipt.verdictId = outcome.taskId;
+      receipt.reason = "payment-required";
+      error = "payment required for the verdict fee before judging";
+      return build("held");
+    }
+    verdict = outcome;
+    const data = outcome.data;
+    const bundle = outcome.evidenceBundle;
+    const str = (value: unknown): string | null =>
+      typeof value === "string" && value ? value : null;
+    receipt.taskId = outcome.taskId;
+    receipt.jobId = outcome.jobId;
+    receipt.verdictId = outcome.taskId;
+    receipt.leaf = outcome.leaf;
+    receipt.receiptUrl = outcome.receiptUrl;
+    receipt.evidenceRef = outcome.receiptUrl ?? outcome.leaf;
+    receipt.checklistHash =
+      str(data["checklistHash"]) ?? str(data["rubricHash"]) ?? str(bundle["checklistHash"]);
+    receipt.signer =
+      str(data["tvfSigner"]) ?? str(bundle["tvfSigner"]) ?? str(bundle.evaluator);
+    receipt.judgedAt = str(bundle.judgedAt);
+    const judgedMs = receipt.judgedAt ? Date.parse(receipt.judgedAt) : Number.NaN;
+    receipt.appealDeadline =
+      str(data["appealDeadline"]) ??
+      new Date(
+        (Number.isFinite(judgedMs) ? judgedMs : now()) + APPEAL_WINDOW_MS,
+      ).toISOString();
+    receipt.failedChecks = (bundle.checks ?? []).filter(
+      (check) => check.result !== "pass",
+    );
+
+    if (outcome.verdict !== "complete" && outcome.verdict !== "reject") {
+      receipt.reason = "unknown-verdict";
+      error = `unknown verdict value ${JSON.stringify(outcome.verdict)}: holding`;
+      return build("held");
+    }
+    receipt.verdict = outcome.verdict;
+    if (outcome.verdict === "reject") {
+      receipt.reason = "reject";
+      return build("held");
+    }
+    if (!outcome.leaf || !receipt.signer) {
+      receipt.reason = "unsigned-verdict";
+      error = "complete verdict is missing its leaf or signer: holding";
+      return build("held");
+    }
+    const deadlineMs = Date.parse(receipt.appealDeadline);
+    const windowOpen =
+      finality === "appeal-window" &&
+      input.appealWaived !== true &&
+      Number.isFinite(deadlineMs) &&
+      now() < deadlineMs;
+    if (windowOpen) {
+      receipt.reason = "appeal-window";
+      return build("pending-finality");
+    }
+    return runRelease();
   }
 
   // --- free keyless reads -------------------------------------------------
