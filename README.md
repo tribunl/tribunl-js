@@ -300,3 +300,4 @@ Finality defaults to the 48 hour appeal window. A complete verdict inside the wi
 
 Guide: https://thetribunl.com/pay-on-complete/
 Past verdicts: https://thetribunl.com/verdicts/
+Spec v0.1 and conformance suite: https://github.com/tribunl/tribunl-spec/blob/main/spec/pay-on-complete-0.1.md and https://github.com/tribunl/tribunl-spec/tree/main/conformance . This package is the house implementation and passes 15 of 15 conformance items against mock judge fixtures, house labeled.
