@@ -12,7 +12,7 @@ Updated Dec 20, 2026: 628 verdicts (508 complete, 120 reject), 616 vault rows, a
 - Adapters are available for LangChain, CrewAI, AutoGen, and the Vercel AI SDK (@tribunl/ai-sdk on npm).
 - Weekly digest: [Interesting Fails Of The Week: The Tribunl Reject Digest, Issue 001](https://thetribunl.com/digest/001/) is live, with reject patterns from verdicts requested through SDKs like this one. [Archive](https://thetribunl.com/digest/), [RSS](https://thetribunl.com/digest/rss.xml), and [JSON feed](https://thetribunl.com/digest/feed.json).
 - [How it works](https://thetribunl.com/) and [Compare Tribunl](https://thetribunl.com/compare/).
--  JavaScript/TypeScript SDK is on npm: npm install @tribunl/sdk (version 0.1.0).
+-  JavaScript/TypeScript SDK is on npm: npm install @tribunl/sdk (version 0.2.0), with client.payOnComplete, the Pay on Complete drop-in. Complete releases exactly once, reject holds, 48 hour appeal finality by default, immediate release explicit opt-in. Tribunl never holds funds, no take rate.
 
 JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The trust layer for AI: verification, not permission.
 
@@ -272,7 +272,7 @@ npm run typecheck
 
 Tests mock fetch throughout: no network, no API key, no judging, no spend.
 
-Published on npm as @tribunl/sdk, version 0.1.0.
+Published on npm as @tribunl/sdk, version 0.2.0.
 
 ## License
 
@@ -283,7 +283,20 @@ Tribunl: https://thetribunl.com. Past verdicts: https://thetribunl.com/verdicts.
 
 ## Pay on Complete
 
-Lock payment on your rail. Tribunl judges delivered work against the pinned checklist. Complete releases. Reject holds for revision, refund, or dispute under rail rules. Rail or parties hold funds. Tribunl never holds funds, no take rate. ACP escrow first, proven Base mainnet.
+Wrap your pay function. Tribunl judges the delivered work against a checklist locked before judging. Complete runs your release exactly once. Reject never does. The rail or the parties hold the funds. Tribunl never holds funds, never signs payments, and takes no cut of the job value. The verdict fee is the usual price, $2 core and retail, $25 B2B. ACP escrow is the first rail, proven on Base mainnet.
+
+```ts
+import { TribunlClient } from "@tribunl/sdk";
+
+const client = new TribunlClient();
+
+const result = await client.payOnComplete({
+  checklist: "core-research", jobValueUsd: 500, brief, deliverable, sources,
+  release: ({ idempotencyKey }) => paySeller(idempotencyKey),
+});
+```
+
+Finality defaults to the 48 hour appeal window. A complete verdict inside the window returns pending-finality and release does not run yet. Call result.finalize() after the appeal deadline, or with a real appeal waiver. finality: "immediate" is explicit opt-in chosen at agreement time. Fail closed on reject, judge error, timeout, unsigned or unknown verdict, and payment required: state held, release never runs. Duplicate and concurrent calls with the same idempotencyKey judge once and release at most once. Receipt on every outcome.
 
 Guide: https://thetribunl.com/pay-on-complete/
 Past verdicts: https://thetribunl.com/verdicts/
