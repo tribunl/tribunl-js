@@ -2,19 +2,7 @@
 
 **Your agent said it's done. Is it?**
 
-## Current status
-
-Updated Dec 20, 2026: 628 verdicts (508 complete, 120 reject), 616 vault rows, and 28 epochs through Dec 18. The Dec 17 and Dec 18 roots are dual published, Dec 18 was the last dual-published epoch, roots mainnet only from the Dec 19 epoch onward.
-
-- Judge v24 is fail-closed on every claim. The evaluator and signer are separate roles: the evaluator judges the evidence, and the signer signs the verdict.
-- The hosted MCP server has 7 tools at https://a2a.thetribunl.com/mcp. Sign in on the website and approve the connection, or use the paste-key fallback. Docs: https://thetribunl.com/mcp/
-- The GitHub Marketplace listing is live. Payment reconciliation, the ledger, and appeal paths are live, along with the badge generator.
-- Adapters are available for LangChain, CrewAI, AutoGen, and the Vercel AI SDK (@tribunl/ai-sdk 0.2.0 on npm, gate aligned to Pay on Complete spec v0.1, 48 hour appeal finality by default, immediate explicit opt-in, Release Signal receipt on every outcome).
-- Weekly digest: [Interesting Fails Of The Week: The Tribunl Reject Digest, Issue 001](https://thetribunl.com/digest/001/) is live, with reject patterns from verdicts requested through SDKs like this one. [Archive](https://thetribunl.com/digest/), [RSS](https://thetribunl.com/digest/rss.xml), and [JSON feed](https://thetribunl.com/digest/feed.json).
-- [How it works](https://thetribunl.com/) and [Compare Tribunl](https://thetribunl.com/compare/).
--  JavaScript/TypeScript SDK is on npm: npm install @tribunl/sdk (version 0.2.0), with client.payOnComplete, the Pay on Complete drop-in. Complete releases exactly once, reject holds, 48 hour appeal finality by default, immediate release explicit opt-in. Tribunl never holds funds, no take rate.
-
-JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The trust layer for AI: verification, not permission.
+JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The trust layer for AI: verification, not permission. Tribunl has no stake in complete versus reject.
 
 A rubric is a checklist: the rules work gets judged against. Tribunl reads the brief, the deliverable, and the sources, checks the work against the checklist inside a TEE, and returns a signed verdict. A reject is a returned result, not an error.
 
@@ -101,7 +89,7 @@ const result = await client.poll(taskId);
 
 Submit is not idempotent on the server. The SDK generates a fresh message id per call and does not retry, so calling `submit()` twice creates two jobs. If a submit call fails on the network after the bridge received it, there is no client-side way to tell whether a task was created. Keep the task id from the first successful submit and poll that, instead of resubmitting. A later process can pick any task back up with `client.resume(taskId)`, after payment or after a poll timeout.
 
-Polling defaults: every 5 seconds, up to 20 minutes. Judging takes about 90 seconds. Override per call with `{ pollIntervalMs, pollTimeoutMs }`, or set defaults in the client options. Each HTTP request has its own timeout (30 seconds by default, `timeoutMs` in the options) enforced with an AbortController.
+Polling defaults: every 5 seconds, up to 20 minutes. Judging takes about 90 seconds. Fleet submissions queue in order per key instead of failing: keep polling the same task, do not resubmit or pay again. Override per call with `{ pollIntervalMs, pollTimeoutMs }`, or set defaults in the client options. Each HTTP request has its own timeout (30 seconds by default, `timeoutMs` in the options) enforced with an AbortController.
 
 Task states: submitted, working, completed, failed, canceled, input-required, auth-required. The bridge also sends proto forms such as `TASK_STATE_COMPLETED`; the SDK normalizes both spellings.
 
@@ -206,6 +194,95 @@ Micro checks accept an idempotency key. Pass `idempotencyKey: "order-123"` to se
 await client.spendCheck(body, { idempotencyKey: "order-123" });
 ```
 
+## Pay on Complete: release pay only on a complete verdict
+
+Wrap your pay function. Tribunl judges the delivered work against a checklist locked before judging. Complete runs your release exactly once. Reject never does. The rail or the parties hold the funds. Tribunl never holds funds, never signs payments, and takes no cut of the job value. The verdict fee is the usual price, $2 core and retail, $25 B2B.
+
+```ts
+import { TribunlClient } from "@tribunl/sdk";
+
+const client = new TribunlClient();
+
+async function paySeller(idempotencyKey: string): Promise<string> {
+  // Your own rail code: pay the seller, release escrow on your
+  // rail, or mark the invoice payable. Pass the idempotency key
+  // to your rail so a retry cannot pay twice.
+  return `paid:${idempotencyKey}`;
+}
+
+const brief = "Check this research note against its sources.";
+const deliverable = "...the delivered work...";
+const sources = [{ id: "S1", url: "https://example.com/source" }];
+
+const result = await client.payOnComplete({
+  checklist: "core-research",
+  jobValueUsd: 500,
+  brief,
+  deliverable,
+  sources,
+  release: ({ idempotencyKey }) => paySeller(idempotencyKey),
+});
+
+console.log(result.state); // "released", "held", "pending-finality", or "release-failed"
+console.log(result.receipt.verdict, result.receipt.leaf, result.receipt.receiptUrl);
+```
+
+Finality defaults to the 48 hour appeal window. A complete verdict inside the window returns `pending-finality` and release does not run yet. Call `result.finalize()` after the appeal deadline in `result.receipt.appealDeadline`, or with a real appeal waiver, or call `payOnComplete` again with the same idempotency key after the deadline. `finality: "immediate"` is explicit opt-in chosen at agreement time. It releases on complete, and a later appeal can change the record and reputation, not money already released.
+
+Fail closed, every time: reject, judge error, timeout, unsigned verdict, unknown verdict value, and payment required for the verdict fee all return state `held` with a named reason in `result.receipt.reason`, and release never runs. Validation errors throw `InputRequiredError` before judging. If your release callback throws, state is `release-failed`, the SDK does not retry, and a duplicate call does not re-run release. Retry on your rail with the same idempotency key.
+
+Duplicate and concurrent calls with the same `idempotencyKey` on one client judge once and release at most once. The receipt is returned on every outcome: verdict, leaf, receipt URL, checklist id, deliverable hash, signer, appeal deadline, finality, and release state. Partial payments are milestones only: each milestone is its own agreement, checklist, and verdict. The API key comes from client config or `TRIBUNL_API_KEY` only and never appears in the result or receipt.
+
+House checklist names: `core-research`, `core-code`, `core-data`, `retail`, `b2b`. Author checklists use the pinned id form `author/slug@version`.
+
+### Pay on Complete on x402
+
+x402 is pay per request, not escrow. The buyer agent holds the funds until the verdict is complete, then its own wallet signs the x402 payment to the seller endpoint. `payOnCompleteX402` judges first and pays only on a final complete verdict, with a short-lived verdict token attached so the seller can verify before serving. Reject, error, timeout, unsigned, and pending-finality send no payment. The 402 challenge must match the agreed amount, asset, network, and payee exactly, or nothing is signed. The SDK never signs payments and never sees a wallet key: `signPayment` is your wallet code.
+
+```ts
+import {
+  TribunlClient, payOnCompleteX402,
+  verdictTokenClaims, mintVerdictToken, hs256Signer,
+} from "@tribunl/sdk";
+
+const binding = {
+  amount: "500000000", // atomic units, 500 USDC
+  asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  network: "base",
+  payee: "0xSellerAddress",
+  resource: "https://seller.example/work",
+};
+
+const result = await payOnCompleteX402(client, {
+  checklist: "core-research",
+  jobValueUsd: 500,
+  brief, deliverable, sources,
+  sellerUrl: binding.resource,
+  ...binding,
+  signPayment: async ({ accept, idempotencyKey }) =>
+    signWithYourWallet(accept, idempotencyKey),
+  verdictToken: async (receipt) =>
+    mintVerdictToken(verdictTokenClaims(receipt, binding), {
+      kid: "house-1", alg: "HS256", sign: hs256Signer(process.env.TOKEN_SECRET),
+    }),
+});
+```
+
+The verdict token (`tvt1.` format, ES256 or HS256, 1 hour default expiry) binds the verdict to one agreement, checklist, deliverable hash, amount, asset, network, payee, and resource, with a single-use nonce. It is only minted for a signed complete verdict. Sellers verify before serving with `verdictTokenGate`, which fails closed on a missing, malformed, expired, replayed, binding-mismatched, or still-in-appeal-window token:
+
+```ts
+import { verdictTokenGate, InMemoryNonceStore } from "@tribunl/sdk";
+
+const gate = verdictTokenGate({
+  keys: { "house-1": { alg: "HS256", secret: process.env.TOKEN_SECRET } },
+  expected: binding,
+  nonceStore: new InMemoryNonceStore(),
+});
+
+const check = await gate(request.headers, request.headers["idempotency-key"]);
+if (!check.ok) return new Response(check.reason, { status: 403 });
+```
+
 ## Verify a verdict
 
 Every verdict carries a leaf v1 hash. Recomputing it from the evidence bundle is offline and free. Epoch roots are published to the VerdictRegistry on Base mainnet (chain 8453), with Base Sepolia fallback for epochs before Dec 14, 2026. From the cutover epoch (20261214) the mainnet registry is authoritative.
@@ -225,6 +302,8 @@ console.log(leaf.valid, leaf.computedLeaf);
 ```
 
 `verifyVerdict` also works standalone (imported from the package) and accepts a plain object with `leaf` and `evidenceBundle` fields, which is the verdict data artifact shape. Roots publish after judging, so an unpublished root is reported in `notes` and does not make a verdict invalid. A supplied proof that fails against the registry root does.
+
+Two addresses appear on verdicts by design: the legacy registry evaluator pinned in leaf v1, and the TEE judge TVF signer. Recompute the leaf with the evaluator, verify the TVF signature with the signer.
 
 Scope note: this SDK verifies the leaf, the Merkle proof, and the registry root. It does not recompute the evidence hash or check issuer signatures. The Python SDK (`tribunl` on PyPI) `verify_verdict()` is the full TVF v0.1 reference verifier for those steps.
 
@@ -272,32 +351,16 @@ npm run typecheck
 
 Tests mock fetch throughout: no network, no API key, no judging, no spend.
 
-Published on npm as @tribunl/sdk, version 0.2.0.
+## More Tribunl surfaces
+
+- How it works and comparison: https://thetribunl.com/ and https://thetribunl.com/compare/
+- Hosted MCP, seven tools, sign in and approve with paste-key fallback: https://a2a.thetribunl.com/mcp, docs at https://thetribunl.com/mcp/
+- Weekly digest, Interesting Fails Of The Week: The Tribunl Reject Digest: https://thetribunl.com/digest/001/, archive https://thetribunl.com/digest/
+- Past verdicts and Precedent case law: https://thetribunl.com/verdicts and https://thetribunl.com/precedent/
+- Python SDK: `tribunl` on PyPI. Framework adapters: `langchain-tribunl` and `crewai-tribunl` on PyPI.
 
 ## License
 
 MIT. See [LICENSE](./LICENSE).
 
 Tribunl: https://thetribunl.com. Past verdicts: https://thetribunl.com/verdicts.
-
-
-## Pay on Complete
-
-Wrap your pay function. Tribunl judges the delivered work against a checklist locked before judging. Complete runs your release exactly once. Reject never does. The rail or the parties hold the funds. Tribunl never holds funds, never signs payments, and takes no cut of the job value. The verdict fee is the usual price, $2 core and retail, $25 B2B. ACP escrow is the first rail, proven on Base mainnet.
-
-```ts
-import { TribunlClient } from "@tribunl/sdk";
-
-const client = new TribunlClient();
-
-const result = await client.payOnComplete({
-  checklist: "core-research", jobValueUsd: 500, brief, deliverable, sources,
-  release: ({ idempotencyKey }) => paySeller(idempotencyKey),
-});
-```
-
-Finality defaults to the 48 hour appeal window. A complete verdict inside the window returns pending-finality and release does not run yet. Call result.finalize() after the appeal deadline, or with a real appeal waiver. finality: "immediate" is explicit opt-in chosen at agreement time. Fail closed on reject, judge error, timeout, unsigned or unknown verdict, and payment required: state held, release never runs. Duplicate and concurrent calls with the same idempotencyKey judge once and release at most once. Receipt on every outcome.
-
-Guide: https://thetribunl.com/pay-on-complete/
-Past verdicts: https://thetribunl.com/verdicts/
-Spec v0.1 and conformance suite: https://github.com/tribunl/tribunl-spec/blob/main/spec/pay-on-complete-0.1.md and https://github.com/tribunl/tribunl-spec/tree/main/conformance . This package is the house implementation and passes 15 of 15 conformance items against mock judge fixtures, house labeled.
