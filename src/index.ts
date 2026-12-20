@@ -88,6 +88,26 @@ export type {
   X402ReleaseResult,
 } from "./x402.js";
 export { APPEAL_WINDOW_MS, HOUSE_CHECKLISTS } from "./pay-on-complete.js";
+export {
+  createAcpPayOnCompleteJob,
+  submitAcpDeliverable,
+  evaluateAcpJob,
+  InMemoryAcpActionStore,
+} from "./acp.js";
+export type {
+  AcpJudge,
+  AcpSessionLike,
+  AcpCreateJobParams,
+  AcpAgreement,
+  AcpRequirement,
+  CreateAcpJobInput,
+  CreateAcpJobResult,
+  AcpJobSnapshot,
+  AcpEvaluatorState,
+  AcpEvaluatorResult,
+  AcpActionStore,
+  EvaluateAcpJobInput,
+} from "./acp.js";
 export type {
   PayOnCompleteFinality,
   PayOnCompleteInput,
