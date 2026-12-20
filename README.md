@@ -283,6 +283,35 @@ const check = await gate(request.headers, request.headers["idempotency-key"]);
 if (!check.ok) return new Response(check.reason, { status: 403 });
 ```
 
+### Pay on Complete on ACP (Tribunl as evaluator)
+
+Virtuals ACP escrow, Tribunl as the independent third-party evaluator on your job. The buyer names Tribunl's wallet as `evaluatorAddress` at job creation and locks the checklist hash into the requirement before funding. The provider submits the deliverable. `evaluateAcpJob` judges and calls the session's `complete()` only on a final signed complete verdict, `reject()` only on a final signed reject; ACP escrow then releases or refunds under ACP's own rules. Both terminal actions wait for the 48 hour appeal window by default (`finalize()` after the deadline or with a waiver); `finality: "immediate"` is explicit opt-in. Binding mismatch, unsigned verdict, and judge failure hold with a named reason and no terminal action. The SDK never holds funds and never signs: every ACP call is your callback, signed by your wallet. No take rate.
+
+```ts
+import {
+  TribunlClient, createAcpPayOnCompleteJob, evaluateAcpJob,
+  InMemoryAcpActionStore,
+} from "@tribunl/sdk";
+
+// Buyer: lock the checklist, name the evaluator, then fund on ACP.
+const { jobId, agreement } = await createAcpPayOnCompleteJob({
+  createJob: (params) => agent.createJob(8453, params),
+  sendRequirement: (id, req) => agent.sendMessage(8453, id, JSON.stringify(req)),
+  providerAddress, evaluatorAddress: TRIBUNL_EVALUATOR_WALLET,
+  checklist: "core-research", brief, sources,
+  amountAtomic: "100000000", asset: USDC_BASE, network: "base",
+  jobValueUsd: 100, expiredAt: Date.now() + 86400000,
+});
+
+// Evaluator side, after the provider submits:
+const result = await evaluateAcpJob({
+  judge: new TribunlClient(), session, job: snapshot, agreement,
+  brief, deliverable, sources, jobValueUsd: 100,
+  store: new InMemoryAcpActionStore(),
+});
+// result.state: completed | rejected | pending-finality | held
+```
+
 ## Verify a verdict
 
 Every verdict carries a leaf v1 hash. Recomputing it from the evidence bundle is offline and free. Epoch roots are published to the VerdictRegistry on Base mainnet (chain 8453), with Base Sepolia fallback for epochs before Dec 14, 2026. From the cutover epoch (20261214) the mainnet registry is authoritative.
