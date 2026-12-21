@@ -6,7 +6,7 @@ JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the inde
 
 A rubric is a checklist: the rules work gets judged against. Tribunl reads the brief, the deliverable, and the sources, checks the work against the checklist inside a TEE, and returns a signed verdict. A reject is a returned result, not an error.
 
-The SDK has no runtime dependencies. It runs on Node 18 or newer (global fetch) and in modern browsers. Both ESM and CommonJS builds ship with TypeScript types.
+Version 0.4.0. The SDK has no runtime dependencies. It runs on Node 18 or newer (global fetch) and in modern browsers. Both ESM and CommonJS builds ship with TypeScript types.
 
 ## Install
 
@@ -285,7 +285,7 @@ if (!check.ok) return new Response(check.reason, { status: 403 });
 
 ### Pay on Complete on ACP (Tribunl as evaluator)
 
-Virtuals ACP escrow, Tribunl as the independent third-party evaluator on your job. The buyer names Tribunl's wallet as `evaluatorAddress` at job creation and locks the checklist hash into the requirement before funding. The provider submits the deliverable. `evaluateAcpJob` judges and calls the session's `complete()` only on a final signed complete verdict, `reject()` only on a final signed reject; ACP escrow then releases or refunds under ACP's own rules. Both terminal actions wait for the 48 hour appeal window by default (`finalize()` after the deadline or with a waiver); `finality: "immediate"` is explicit opt-in. Binding mismatch, unsigned verdict, and judge failure hold with a named reason and no terminal action. The SDK never holds funds and never signs: every ACP call is your callback, signed by your wallet. No take rate.
+Virtuals ACP escrow, Tribunl as the independent third-party evaluator on your job. The buyer names Tribunl's wallet as `evaluatorAddress` at job creation and locks the checklist hash into the requirement before funding. The provider submits the deliverable. `evaluateAcpJob` judges and calls the session's `complete()` only on a final signed complete verdict, `reject()` only on a final signed reject; ACP escrow then releases or refunds under ACP's own rules. Both terminal actions wait for the 48 hour appeal window by default (`finalize()` after the deadline or with a waiver); `finality: "immediate"` is explicit opt-in. Binding mismatch, unsigned verdict, and judge failure hold with a named reason and no terminal action. The SDK never holds funds and never signs: every ACP call is your callback, signed by your wallet. No take rate. Mock-tested A1-A12 with no live evaluator proof job yet.
 
 ```ts
 import {
