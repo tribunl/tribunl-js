@@ -268,7 +268,9 @@ const result = await payOnCompleteX402(client, {
 });
 ```
 
-The verdict token (`tvt1.` format, ES256 or HS256, 1 hour default expiry) binds the verdict to one agreement, checklist, deliverable hash, amount, asset, network, payee, and resource, with a single-use nonce. It is only minted for a signed complete verdict. Sellers verify before serving with `verdictTokenGate`, which fails closed on a missing, malformed, expired, replayed, binding-mismatched, or still-in-appeal-window token:
+The verdict token (`tvt1.` format, ES256 or HS256, 1 hour default expiry) binds the verdict to one agreement, checklist, deliverable hash, amount, asset, network, payee, and resource, with a single-use nonce. It is only minted for a signed complete verdict. Sellers verify before serving with `verdictTokenGate`, which fails closed on a missing, malformed, expired, replayed, binding-mismatched, or still-in-appeal-window token.
+
+Hosted mint is live Dec 23, 2026: Tribunl-issued verdict tokens from the TEE judge signer, POST https://a2a.thetribunl.com/pay-on-complete/tokens, keys at https://a2a.thetribunl.com/pay-on-complete/verdict-token-keys.json (kid tribunl-mint-91ecf8dd5f16fb41), status at /pay-on-complete/tokens/{jti}. Signed final complete only, 48-hour appeal finality by default, immediate and waived finality off, included in the verdict fee, no take rate, Tribunl never holds funds. SDK helper tokens stay agreement-party attestation, distinct, keys not in the Tribunl JWKS. Endpoint and keys live; no live mint proof claimed yet.
 
 ```ts
 import { verdictTokenGate, InMemoryNonceStore } from "@tribunl/sdk";
