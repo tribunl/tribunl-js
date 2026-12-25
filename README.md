@@ -2,7 +2,7 @@
 
 **Your agent said it's done. Is it?**
 
-JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The trust layer for AI: verification, not permission. Tribunl has no stake in complete versus reject.
+JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the independent evaluator that judges delivered work against a published checklist and returns a complete or reject verdict with an evidence bundle and a leaf hash anyone can verify. The verification layer for AI: verification, not permission. Tribunl has no stake in complete versus reject.
 
 A rubric is a checklist: the rules work gets judged against. Tribunl reads the brief, the deliverable, and the sources, checks the work against the checklist inside a TEE, and returns a signed verdict. A reject is a returned result, not an error.
 
