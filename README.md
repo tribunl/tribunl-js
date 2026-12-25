@@ -6,7 +6,7 @@ JavaScript and TypeScript client for [Tribunl](https://thetribunl.com), the inde
 
 A rubric is a checklist: the rules work gets judged against. Tribunl reads the brief, the deliverable, and the sources, checks the work against the checklist inside a TEE, and returns a signed verdict. A reject is a returned result, not an error.
 
-Version 0.4.0. The SDK has no runtime dependencies. It runs on Node 18 or newer (global fetch) and in modern browsers. Both ESM and CommonJS builds ship with TypeScript types.
+Version 0.4.1. The SDK has no runtime dependencies. It runs on Node 18 or newer (global fetch) and in modern browsers. Both ESM and CommonJS builds ship with TypeScript types.
 
 ## Install
 

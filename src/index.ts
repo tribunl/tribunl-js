@@ -4,7 +4,7 @@
  * Tribunl is an independent evaluator: it judges delivered work
  * against a published checklist (a rubric) and returns a complete
  * or reject verdict with an evidence bundle and a leaf hash that
- * anyone can verify. The trust layer for AI: verification, not
+ * anyone can verify. The verification layer for AI: verification, not
  * permission.
  *
  * Quick start:
