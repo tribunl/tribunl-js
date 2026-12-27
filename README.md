@@ -385,7 +385,7 @@ Tests mock fetch throughout: no network, no API key, no judging, no spend.
 ## More Tribunl surfaces
 
 - How it works and comparison: https://thetribunl.com/ and https://thetribunl.com/compare/
-- Hosted MCP, seven tools, sign in and approve with paste-key fallback: https://a2a.thetribunl.com/mcp, docs at https://thetribunl.com/mcp/
+- Hosted MCP, ten tools, nine free signed out plus paid evaluate, sign in and approve with paste-key fallback: https://a2a.thetribunl.com/mcp, docs at https://thetribunl.com/mcp/
 - Weekly digest, Interesting Fails Of The Week: The Tribunl Reject Digest: https://thetribunl.com/digest/001/, archive https://thetribunl.com/digest/
 - Past verdicts and Precedent case law: https://thetribunl.com/verdicts and https://thetribunl.com/precedent/
 - Python SDK: `tribunl` on PyPI. Framework adapters: `langchain-tribunl` and `crewai-tribunl` on PyPI.
