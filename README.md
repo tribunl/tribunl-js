@@ -396,6 +396,8 @@ Tests mock fetch throughout: no network, no API key, no judging, no spend.
 - Past verdicts and Precedent case law: https://thetribunl.com/verdicts and https://thetribunl.com/precedent/
 - Python SDK: `tribunl` on PyPI. Framework adapters: `langchain-tribunl` and `crewai-tribunl` on PyPI.
 
+If Tribunl is useful to your agents, a [star](https://github.com/tribunl/tribunl-js) helps other developers find it.
+
 ## License
 
 MIT. See [LICENSE](./LICENSE).
